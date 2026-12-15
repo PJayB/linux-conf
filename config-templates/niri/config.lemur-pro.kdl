@@ -5,3 +5,12 @@ include "common.kdl"
 // output "eDP-1" {
 //     scale 1.25
 // }
+
+// Merges into the input block from common.kdl. This clickpad defaults to
+// "button-areas", where pressing the bottom-middle strip is a middle click.
+// Clickfinger: 1 finger = left, 2 = right.
+input {
+    touchpad {
+        click-method "clickfinger"
+    }
+}
