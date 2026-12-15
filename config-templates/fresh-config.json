@@ -6,5 +6,13 @@
     "rulers": [80, 100, 120],
     "indentation_guide": "all",
     "indentation_guide_glyph": "╎"
-  }
+  },
+  "keybindings": [
+    { "key": "Up",    "modifiers": ["alt", "shift"],         "action": "add_cursor_above",   "when": "normal" },
+    { "key": "Down",  "modifiers": ["alt", "shift"],         "action": "add_cursor_below",   "when": "normal" },
+    { "key": "Up",    "modifiers": ["ctrl", "alt", "shift"], "action": "block_select_up",    "when": "normal" },
+    { "key": "Down",  "modifiers": ["ctrl", "alt", "shift"], "action": "block_select_down",  "when": "normal" },
+    { "key": "Left",  "modifiers": ["ctrl", "alt", "shift"], "action": "block_select_left",  "when": "normal" },
+    { "key": "Right", "modifiers": ["ctrl", "alt", "shift"], "action": "block_select_right", "when": "normal" }
+  ]
 }
