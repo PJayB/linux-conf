@@ -77,6 +77,7 @@ srcconfigdir="$here/../config-templates"
 copy_config "${srcconfigdir}/alacritty.toml" "$HOME/.config/alacritty/alacritty.toml" "alacritty" || :
 copy_config "${srcconfigdir}/calcrc" "$HOME/.calcrc" "calc" || :
 copy_config "${srcconfigdir}/gdbinit" "$HOME/.gdbinit" "gdb" || :
+copy_config "${srcconfigdir}/fresh-config.json" "$HOME/.config/fresh/config.json" "fresh" || :
 copy_config "${srcconfigdir}/gitconfig" "$HOME/.gitconfig" "git" || :
 copy_config "${srcconfigdir}/helix-config.toml" "$HOME/.config/helix/config.toml" "hx" || :
 copy_config "${srcconfigdir}/hypr/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf" "hyprlock" || :

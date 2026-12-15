@@ -1,0 +1,10 @@
+{
+  "check_for_updates": false,
+  "self_update": false,
+  "editor": {
+    "relative_line_numbers": true,
+    "rulers": [80, 100, 120],
+    "indentation_guide": "all",
+    "indentation_guide_glyph": "╎"
+  }
+}
