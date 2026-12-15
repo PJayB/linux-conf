@@ -8,6 +8,10 @@
 // Binds are i3-flavoured: Mod+Shift+<dir> moves, Mod+Return is a terminal,
 // Mod+Shift+Q closes. Mod+Shift+/ shows every bind.
 
+clipboard {
+    disable-primary
+}
+
 input {
     keyboard {
         xkb {
