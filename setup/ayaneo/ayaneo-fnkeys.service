@@ -1,0 +1,11 @@
+[Unit]
+Description=Mute/Brightness key handler for Gaming Mode (AYANEO Flip KB)
+After=systemd-udev-settle.service
+
+[Service]
+ExecStart=/usr/local/bin/ayaneo-fnkeys
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

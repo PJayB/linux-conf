@@ -181,12 +181,22 @@ data-loops *do* get RT prio 20 via rtkit). Next: the speaker sink had `api.alsa.
 monitor.alsa.rules = [
   {
     matches = [ { node.name = "~alsa_output.pci-0000_c4_00.6.*" } ]
-    actions = { update-props = { api.alsa.headroom = 1024 } }
+    actions = { update-props = { api.alsa.headroom = 2048 } }
   }
 ]
 ```
 
 Applies on next WirePlumber start (reboot). Verify: `pw-cli info alsa_output.pci-0000_c4_00.6.analog-stereo | grep headroom`.
+Headroom 1024 took xruns 22 → 5; raised to 2048.
+
+Also floor pulse clients (Steam) — `~/.config/pipewire/pipewire-pulse.conf.d/10-ayaneo-min-quantum.conf`:
+
+```
+pulse.properties = {
+    pulse.min.req     = 1024/48000
+    pulse.min.quantum = 1024/48000
+}
+```
 Check: `pw-top -b -n 2 | grep alsa_output` — ERR column should stay flat after boot.
 
 Hardware notes: Realtek ALC269VC codec (card 1) + two Awinic aw87xxx amps on I²C
@@ -195,6 +205,43 @@ anyway. `snd_hda_intel power_save=1` (codec sleeps after 1 s idle) was the first
 but the xrun counter pointed elsewhere.
 
 Diagnostics: `ssh -t pete@<ip> 'sudo ~/diag.sh'` (`diag.sh`, read-only).
+
+## 7. Mute / brightness keys in Gaming Mode
+
+Symptom: Fn mute and brightness ± do nothing in Gaming Mode; volume ± works.
+Cause: the keyboard is fine. The SiGma keyboard's consumer interface (`event6`,
+`usb-…-3/input1`) sends `KEY_MUTE`, `KEY_BRIGHTNESSDOWN` and `KEY_BRIGHTNESSUP` correctly, but
+Steam only implements keys a Steam Deck has (volume yes, mute/brightness no). That device isn't
+routed through InputPlumber.
+
+Check codes: `ssh -t pete@<ip> 'sudo libinput debug-events --show-keycodes | grep KEYBOARD_KEY'`.
+
+Fix: `ayaneo-fnkeys.py` + `ayaneo-fnkeys.service`, installed by `install-fnkeys.sh`
+(copy all three to the device, then `ssh -t pete@<ip> 'sudo ~/fnkeys/install-fnkeys.sh'`):
+- root system service; reads the keyboard with python-evdev **without grabbing**, so Steam still
+  gets everything else;
+- only acts while `gamescope-wl` is running (Desktop Mode → GNOME handles the keys, no double mute);
+- mute: `runuser -u <gamescope user> -- wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle`;
+- brightness: writes `/sys/class/backlight/amdgpu_bl1` directly, 16 steps, floor 2%, autorepeat;
+- rescans if the USB keyboard re-enumerates (e.g. after resume).
+
+Limitations: no on-screen display; Steam's brightness slider doesn't show the new level until reopened.
+Installed to `/usr/local/bin` (= `/var/usrlocal`, survives OS updates).
+
+## 8. Charging quirk (hardware, unresolved)
+
+The USB-C charger takes ~15–20 s to be recognised, and with one charger/cable it dropped out
+repeatedly (online a few seconds → battery → retry ~30 s later; only ~19–22 W at 13%).
+Linux is **not** the delay: once the EC reports `ACAD online=1`, the uevent and UPower follow within
+<1 s. There's no `/sys/class/typec` (no UCSI), so Linux has no control over PD negotiation.
+A different power source charged stably. Suspect cable/charger/port.
+
+Watch it live:
+
+```sh
+ssh pete@<ip> 'prev=; while :; do s="AC=$(cat /sys/class/power_supply/ACAD/online) $(cat /sys/class/power_supply/BAT0/status)"; \
+  [ "$s" != "$prev" ] && echo "$(date +%T) $s"; prev=$s; sleep 0.5; done'
+```
 
 ## Handy checks
 
