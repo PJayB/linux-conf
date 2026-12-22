@@ -9,7 +9,8 @@ Hostname `phillipa`, `192.168.4.57` on home LAN.
 Open threads:
 1. **Charging flaps while running** (§8): unresolved, every Linux-side factor tested is ruled out.
    See "Not yet tried" and "Cross-check" (cheapest next: confirm no `ucsi_acpi`, then EC register
-   dump during flapping). Ask Pete whether it charged while running under Windows. First, confirm the last test fully restored state (device was offline when
+   dump during flapping). Windows charging behaviour is unknown (only answerable via a Windows To
+Go stick). First, confirm the last test fully restored state (device was offline when
    this was written; a reboot also resets everything those tests touched):
    ```sh
    ssh pete@<ip> 'cat /sys/devices/system/cpu/cpu*/cpuidle/state*/disable | sort | uniq -c; \
@@ -319,6 +320,8 @@ retry loop rather than random contact loss.
 
 Key open question: **did it charge normally while running under Windows?** If yes, it's
 "firmware + something Windows does that Linux doesn't" → OS-side fix is plausible.
+**Unknown and unknowable from history** (Windows was wiped before anyone checked). Only way to
+answer: a Windows To Go stick (Rufus), which would also enable the EC register diff in item 3.
 
 1. *Feedback loop (AC → TDP up → overload → drop → TDP down…)*: **ruled out.** HHD,
    power-profiles-daemon and tuned are inactive; stopping powerstation didn't help; flaps at idle.
