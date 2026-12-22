@@ -8,7 +8,8 @@ Hostname `phillipa`, `192.168.4.57` on home LAN.
 
 Open threads:
 1. **Charging flaps while running** (§8): unresolved, every Linux-side factor tested is ruled out.
-   See "Not yet tried". First, confirm the last test fully restored state (device was offline when
+   See "Not yet tried" and "Cross-check" (cheapest next: confirm no `ucsi_acpi`, then EC register
+   dump during flapping). Ask Pete whether it charged while running under Windows. First, confirm the last test fully restored state (device was offline when
    this was written; a reboot also resets everything those tests touched):
    ```sh
    ssh pete@<ip> 'cat /sys/devices/system/cpu/cpu*/cpuidle/state*/disable | sort | uniq -c; \
@@ -313,6 +314,27 @@ retry loop rather than random contact loss.
 - `acpidump` + decompile DSDT/SSDT and read the EC `_Qxx` handlers and `ACAD._PSR` for anything the
   OS is expected to call (e.g. a Windows-only WMI/`_DSM` that enables PD/fast charge).
 - AYANEO BIOS/EC update; upstream report.
+
+### Cross-check with a Claude.ai agent's suggestions (2026-12-22)
+
+Key open question: **did it charge normally while running under Windows?** If yes, it's
+"firmware + something Windows does that Linux doesn't" → OS-side fix is plausible.
+
+1. *Feedback loop (AC → TDP up → overload → drop → TDP down…)*: **ruled out.** HHD,
+   power-profiles-daemon and tuned are inactive; stopping powerstation didn't help; flaps at idle.
+   Decisive: journal timing at 22:29 — `ac.target` 10.21 → `battery.target` **11.24** → TDP set
+   **11.28**. The TDP change follows the drop, so it can't cause it.
+2. *UCSI (`ucsi_acpi`)*: almost certainly not present — no `/sys/class/typec`. **TODO:** confirm
+   `lsmod | grep -i ucsi` (if loaded, try `modprobe.blacklist=ucsi_acpi` for one boot).
+3. *EC register diff Windows vs Linux*: not done (needs Windows To Go via Rufus). **Linux-only
+   half-step TODO:** `sudo modprobe ec_sys` (read-only) and dump
+   `/sys/kernel/debug/ec/ec0/io` every ~0.5 s during flapping; diff to find bytes that toggle with
+   the ~6 s cycle (charger state / input current limit).
+4. *ACPI `_Qxx` trace*: GPE 0x0B counted (~1 per AC change) but handlers not identified.
+   **TODO:** `acpidump` → `iasl -d`, find EC `_Qxx` methods + `ACAD._PSR`; trace with ACPI debug
+   (`acpi.debug_layer`/`debug_level` or dynamic debug) during a flap. Bad handler → SSDT override.
+5. *EC firmware RE*: Pete has `EC_AF01_V8_7_0_0_29F.bin` (likely ITE, 8051-family). Read-only
+   analysis in Ghidra is fine; **don't reflash** (brick risk, SPI clip needed for recovery).
 
 Watch it live:
 
