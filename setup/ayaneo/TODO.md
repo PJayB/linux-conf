@@ -3,4 +3,5 @@ AYANEO To Do
 
 Charging flakiness
 Test bluebooth -> headphones
-Second account
+Beautify the boot process
+Second Steam account

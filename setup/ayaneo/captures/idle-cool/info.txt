@@ -1,0 +1,5 @@
+ucsi modules loaded: 0
+UCSI ACPI devices (PNP0CA0/USBC000): 0
+/sys/class/typec: 0 entries
+BIOS: 2.14_S20_KB 07/06/2024
+kernel: 7.3.9-ogc1.1.fc45.x86_64

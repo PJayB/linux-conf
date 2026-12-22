@@ -1,0 +1,4 @@
+# Raw ACPI dumps (incl. MSDM = embedded Windows key) and full kernel logs (serials, MACs)
+# stay local; ec.csv + info.txt are enough to compare captures.
+*/acpi/
+*/ec-trace.log
