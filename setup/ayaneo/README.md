@@ -4,6 +4,26 @@ Device: AYANEO FLIP KB, Ryzen 7 8840U (Zen 4, fTPM), 12 GB RAM, 512 GB NVMe.
 OS: Bazzite Deck GNOME 45 (`bazzite-deck-gnome:stable`), LUKS2 + btrfs root, SELinux enforcing.
 Hostname `phillipa`, `192.168.4.57` on home LAN.
 
+## Resume here (status as of 2026-12-22)
+
+Open threads:
+1. **Charging flaps while running** (§8): unresolved, every Linux-side factor tested is ruled out.
+   See "Not yet tried". First, confirm the last test fully restored state (device was offline when
+   this was written; a reboot also resets everything those tests touched):
+   ```sh
+   ssh pete@<ip> 'cat /sys/devices/system/cpu/cpu*/cpuidle/state*/disable | sort | uniq -c; \
+     cat /sys/module/pcie_aspm/parameters/policy; ls /sys/bus/pci/drivers/thunderbolt | grep -c 0000; \
+     lsmod | grep -c ^ayaneo_ec; systemctl is-active powerstation'
+   # expect: all 0s; [default]; 2; 1; active
+   ```
+2. **Audio crackle at Steam start** (§6): headroom 2048 + pulse min quantum 1024 applied but
+   **not yet verified** after a reboot. Check `pw-top -b -n 2 | grep alsa_output` ERR column
+   (was 22 → 5 with headroom 1024).
+3. Optional: steamos-manager sets 35/40/50 W limits on every AC change (§8 note) — consider lower.
+
+Device-side leftovers in `~` on the handheld: `setup-hibernate.sh`, `tune-hibernate.sh`, `diag.sh`,
+`slim-initramfs.sh`, `test-charging*.sh`, `fnkeys/` (copies of files in this dir; safe to delete).
+
 Scripts referenced below live alongside this README. Copy to the device with
 `scp *.sh pete@<ip>:~/` and run privileged steps from a **real terminal**
 with `ssh -t pete@<ip> 'sudo ~/<script>'` (sudo needs a TTY for the password).
@@ -228,13 +248,71 @@ Fix: `ayaneo-fnkeys.py` + `ayaneo-fnkeys.service`, installed by `install-fnkeys.
 Limitations: no on-screen display; Steam's brightness slider doesn't show the new level until reopened.
 Installed to `/usr/local/bin` (= `/var/usrlocal`, survives OS updates).
 
-## 8. Charging quirk (hardware, unresolved)
+## 8. Charging flaps while running (unresolved — firmware)
 
-The USB-C charger takes ~15–20 s to be recognised, and with one charger/cable it dropped out
-repeatedly (online a few seconds → battery → retry ~30 s later; only ~19–22 W at 13%).
-Linux is **not** the delay: once the EC reports `ACAD online=1`, the uevent and UPower follow within
-<1 s. There's no `/sys/class/typec` (no UCSI), so Linux has no control over PD negotiation.
-A different power source charged stably. Suspect cable/charger/port.
+Symptom: with the system running, USB-C charging connects for ~1 s, drops for ~5 s, repeats
+(~10–17 dropouts per 2 min). Longer stretches (up to ~70 s) always end as battery charge power
+ramps to **~22 W**. Happens with 45 W, 65 W and 100 W chargers. **Charges fine when powered off
+and while sitting in the BIOS setup screen.**
+
+Linux reports promptly (EC `ACAD online` → uevent → UPower in <1 s) but has no view of PD:
+no `/sys/class/typec` (no UCSI). Hypothesis: PD negotiation fails while the OS runs, the port
+falls back to basic USB-C power (~15 W), and the charger IC ramps past it → charger trips.
+
+Ruled out (2026-12-21, `test-charging*.sh` in this dir — each restores state on exit):
+
+| Suspect | Result |
+|---|---|
+| Manual TDP 25 W / load | flaps at idle with TDP control off |
+| USB/USB4 PCI runtime PM (`power/control=on`) | no change |
+| USB4 `thunderbolt` driver unbound (5 min) | no change (34 drops) |
+| `ayaneo_ec` unloaded (fan-only on this model) | no change |
+| `powerstation` stopped | no change |
+| `amd_pmf` | loaded but not bound to any device |
+| ACPI/EC event storm | no (~1 EC GPE per AC change) |
+| Deep C-states off (POLL/C1 only), PCIe ASPM performance | no change / worse |
+
+Note: on every AC↔battery change, steamos-manager → powerstation sets TDP 35 W / slow PPT 40 W /
+fast PPT 50 W (`journalctl | grep powerstation`). Not the cause, but aggressive.
+
+Next steps: BIOS/EC update from AYANEO (current `2.14_S20_KB`, 2024-07-06; re-run TPM enrollment
+after), report upstream. Workaround: charge while off or hibernated (close the lid).
+
+### Observation log (2026-12-21, chronological)
+
+1. First noticed: charger took 2 attempts. ACAD stayed `online=0` for a 45 s replug window.
+2. Live capture: AC came online and Linux reacted (uevent, `Charging`, UPower `OnBattery=false`)
+   within 0.7 s of the EC flag. Linux is not the slow part; recognition delay of ~15–20 s is pre-OS.
+3. Then dropped after ~3 s; reconnect ~30 s later at 19 W; dropped again at 22 W (21:41:56).
+4. At the time a manual 25 W TDP was set in Steam. Theory "charger overloaded" → disproved:
+   flaps at idle (load ~1.5) with TDP control disabled, on a 100 W charger too.
+5. USB/USB4 PCI runtime PM forced `on` (6 controllers) → 6 drops / 2 min, longest-on 30 s,
+   longest stretch ended at 22 W.
+6. **Charges fine in BIOS setup screen** (system on, no Linux) and when powered off.
+7. `test-charging.sh` (cumulative, 2 min each): baseline 13, −ayaneo_ec 17, −powerstation 17,
+   −usb4 4 (looked promising: 49 s stretch).
+8. `test-charging-usb4.sh`: routers PM off 13 drops/3 min (longest 73 s);
+   **usb4 unbound 34 drops/5 min** → step 7's improvement was noise.
+9. ACAD has a hwmon (`hwmon0`) but no readable attributes. BAT0: 45 Wh, cycle_count 0,
+   `manufacturer=Amd Battery`, no `charge_control_*` / `charge_behaviour` (no charge-limit knobs).
+   Temps ~39 °C during flapping (not thermal).
+10. `test-charging-idle.sh`: C2/C3 disabled → 26 drops/3 min, longest-on 3 s.
+    +ASPM performance → still flapping (aborted early; the script restores on exit).
+
+Cycle shape is very regular: **AC=1 for ~1 s, AC=0 for ~5 s**, i.e. looks like a PD hard-reset /
+retry loop rather than random contact loss.
+
+### Not yet tried
+
+- Non-PD 5 V USB-C charger (e.g. old phone brick): if it charges *stably but slowly* while running,
+  supports the "PD negotiation fails → fallback overdrawn" theory.
+- Minimum system draw while charging (brightness min, TDP 5 W, Wi-Fi off) — does it hold longer?
+- Other USB-C port (if the Flip KB has two power-capable ports) — not confirmed which port was used.
+- Desktop Mode (GNOME) vs Gaming Mode — all tests were in Gaming Mode.
+- Live USB of another distro / Windows To Go to see if it's Bazzite-specific or any-OS-running.
+- `acpidump` + decompile DSDT/SSDT and read the EC `_Qxx` handlers and `ACAD._PSR` for anything the
+  OS is expected to call (e.g. a Windows-only WMI/`_DSM` that enables PD/fast charge).
+- AYANEO BIOS/EC update; upstream report.
 
 Watch it live:
 
