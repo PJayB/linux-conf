@@ -77,6 +77,8 @@ spawn-sh-at-startup "if [ -e ~/.config/wallpaper ]; then exec swaybg -c '#1d2021
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
 // Idle locking, screen blanking and lock-before-suspend: see hypr/hypridle.conf
 spawn-at-startup "hypridle"
+// Auto-mount removable drives to /run/media/$USER/<LABEL> (tray icon in waybar)
+spawn-at-startup "udiskie" "--tray"
 
 window-rule {
     geometry-corner-radius 8
