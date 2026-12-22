@@ -271,7 +271,7 @@ Installed to `/usr/local/bin` (= `/var/usrlocal`, survives OS updates).
 
 Symptom: with the system running, USB-C charging connects for ~1 s, drops for ~5 s, repeats
 (~10–17 dropouts per 2 min). Longer stretches (up to ~70 s) always end as battery charge power
-ramps to **~22 W**. Happens with 45 W, 65 W and 100 W chargers. **Charges fine when powered off
+ramps to **~22 W**. Seen with 45 W and 65 W chargers. *(An earlier note said 100 W too; Pete doubts it, since nobody was watching at the time. Unconfirmed.)* **Charges fine when powered off
 and while sitting in the BIOS setup screen.**
 
 Linux reports promptly (EC `ACAD online` → uevent → UPower in <1 s) but has no view of PD:
@@ -304,7 +304,7 @@ after), report upstream. Workaround: charge while off or hibernated (close the l
    within 0.7 s of the EC flag. Linux is not the slow part; recognition delay of ~15–20 s is pre-OS.
 3. Then dropped after ~3 s; reconnect ~30 s later at 19 W; dropped again at 22 W (21:41:56).
 4. At the time a manual 25 W TDP was set in Steam. Theory "charger overloaded" → disproved:
-   flaps at idle (load ~1.5) with TDP control disabled, on a 100 W charger too.
+   flaps at idle (load ~1.5) with TDP control disabled. *("on a 100 W charger too" was recorded here, but it's unconfirmed; see Stable session.)*
 5. USB/USB4 PCI runtime PM forced `on` (6 controllers) → 6 drops / 2 min, longest-on 30 s,
    longest stretch ended at 22 W.
 6. **Charges fine in BIOS setup screen** (system on, no Linux) and when powered off.
@@ -320,6 +320,16 @@ after), report upstream. Workaround: charge while off or hibernated (close the l
 
 Cycle shape is very regular: **AC=1 for ~1 s, AC=0 for ~5 s**, i.e. looks like a PD hard-reset /
 retry loop rather than random contact loss.
+
+### Stable session (2026-12-22)
+
+Charger: **Anker 100 W USB-C**. Charged steadily with no dropouts from about 10:06 to 10:29 (a resumed
+boot, then cold boots), idle and cool (about 22 W into the battery) **and** during an intensive
+game (CPU Tctl about 84 °C, EC sensors up to 78 °C, about 5 W net into the battery). Baseline EC capture:
+`captures/idle-cool/`. Heat alone doesn't trigger it with this charger. There's no confirmed flap on
+the Anker 100 W (yesterday's "100 W too" wasn't observed directly). Working theory: **the charger is the
+variable** (45/65 W flap, 100 W stable). Next: a confirmed flap with the 45 or 65 W charger + `ec-capture.sh`,
+then the same charger cool vs hot.
 
 ### Not yet tried
 
