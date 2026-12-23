@@ -243,7 +243,7 @@ echo "Bootstrapping..."
 
 basestrap "${CHROOT_ROOT}" base "$KERNEL_PKG" linux-firmware btrfs-progs \
   systemd systemd-ukify networkmanager vim nano wget curl sudo openssh rsync \
-  less git man-db jq
+  less git man-db jq wl-clipboard
 
 #
 # Conditionally install intel-ucode if running on Intel CPU
@@ -279,7 +279,7 @@ MKINITCPIOCONF="$CHROOT_ROOT/etc/mkinitcpio.conf"
 [ -f "$MKINITCPIOCONF" ] || die "Couldn't find $MKINITCPIOCONF"
 MKINITCPIOCONF_OLD="${MKINITCPIOCONF}.bak"
 mv "$MKINITCPIOCONF" "$MKINITCPIOCONF_OLD"
-NEW_HOOKS="HOOKS=(base systemd autodetect modconf block keyboard sd-vconsole sd-encrypt filesystems fsck)"
+NEW_HOOKS="HOOKS=(base systemd autodetect modconf kms block keyboard sd-vconsole sd-encrypt filesystems fsck)"
 sed -r "s/^(HOOKS=.*)$/#\1\n${NEW_HOOKS}/g" "$MKINITCPIOCONF_OLD" > \
   "$MKINITCPIOCONF"
 

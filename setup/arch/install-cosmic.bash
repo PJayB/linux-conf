@@ -121,8 +121,8 @@ systemctl enable cosmic-greeter
 flatpak remote-add --if-not-exists flathub \
   https://dl.flathub.org/repo/flathub.flatpakrepo
 
-sed -i 's/\(HOOKS=(base systemd\)/\1 plymouth/' /etc/mkinitcpio.conf
+sed -i 's/^\(HOOKS=(.*\<kms\)\>/\1 plymouth/' /etc/mkinitcpio.conf
 sed -i 's/\(^options .*\)$/\1 quiet splash/' /boot/loader/entries/manjaro.conf
-plymouth-set-default-theme -R spinner
+plymouth-set-default-theme -R bgrt
 
 echo "Done. Reboot."

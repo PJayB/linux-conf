@@ -23,6 +23,17 @@ elif ! ldconfig -p | grep -q libtss2-esys; then
 fi
 
 #
+# Make sure a persistent Storage Root Key (SRK) exists in the TPM before
+# enrolling. Enrollments bind to it, so each unlock reuses the stored key
+# rather than regenerating an RSA primary key every boot (~2s per volume on
+# the Lemur Pro). systemd only does this automatically on measured-OS (UKI)
+# boots, so do it explicitly. Safe to re-run: an existing SRK is reused.
+#
+srk_setup=/usr/lib/systemd/systemd-tpm2-setup
+[ -x "$srk_setup" ] || die "$srk_setup not found (needs systemd >= 255)."
+"$srk_setup" || die "TPM SRK setup failed. If the kernel log shows 'NULL Seed name comparison failed' (typically after resuming from hibernation), reboot and re-run."
+
+#
 # Helper: resolve a crypttab device spec to a block device path
 #
 resolve_device() {
@@ -71,7 +82,9 @@ mv "$tmp" /etc/crypttab
 for device_spec in "${enroll_devices[@]}"; do
   dev="$(resolve_device "$device_spec")"
   [ -b "$dev" ] || die "Could not resolve device: $device_spec"
-  /usr/bin/systemd-cryptenroll "$dev" --tpm2-device=auto --tpm2-pcrs=7
+  # --wipe-slot=tpm2 replaces any older TPM enrollment (e.g. one made without
+  # the SRK); systemd-cryptenroll only wipes after the new slot is enrolled.
+  /usr/bin/systemd-cryptenroll "$dev" --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7
 done
 
 echo "Done. Now reboot."
