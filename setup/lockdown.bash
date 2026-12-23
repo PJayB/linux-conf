@@ -2,8 +2,11 @@
 # Basic hardening for a laptop that leaves the house. Idempotent; re-run freely.
 #   - nftables: drop all unsolicited inbound traffic
 #   - NetworkManager: per-network Wi-Fi MAC address, random MAC while scanning
+#     (SSIDs passed as arguments keep the hardware MAC)
 #   - systemd-boot: disable the boot-menu command-line editor
 #   - sshd: stop and disable
+#
+# Usage: sudo lockdown.bash [SSID ...]
 set -euo pipefail
 
 die() { echo "$*" >&2; exit 1; }
@@ -72,6 +75,20 @@ wifi.cloned-mac-address=stable
 EOF
   systemctl reload NetworkManager.service 2>/dev/null || true
   echo "  (takes effect the next time each Wi-Fi network connects)"
+
+  # SSIDs given as arguments keep the real hardware MAC (e.g. home network
+  # with a DHCP reservation). Per-connection settings override the default.
+  for ssid in "$@"; do
+    found=0
+    while IFS=: read -r uuid type; do
+      [[ $type == 802-11-wireless ]] || continue
+      [[ $(nmcli -g 802-11-wireless.ssid connection show "$uuid") == "$ssid" ]] || continue
+      nmcli connection modify "$uuid" 802-11-wireless.cloned-mac-address permanent
+      echo "  '$ssid': keeping hardware MAC"
+      found=1
+    done < <(nmcli -t -f UUID,TYPE connection show)
+    (( found )) || echo "  '$ssid': no saved connection with that SSID; skipped" >&2
+  done
 fi
 
 #
