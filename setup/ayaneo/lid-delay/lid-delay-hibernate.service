@@ -1,0 +1,11 @@
+[Unit]
+Description=Hibernate 30s after lid close, unless reopened (AYANEO Flip KB)
+After=systemd-logind.service
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=handle-lid-switch --who=lid-delay-hibernate --why="30s grace before hibernate" --mode=block /usr/local/bin/lid-delay-hibernate
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

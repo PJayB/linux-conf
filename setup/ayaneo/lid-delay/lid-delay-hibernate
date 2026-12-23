@@ -1,0 +1,28 @@
+#!/usr/bin/bash
+# Lid closed for $DELAY seconds -> hibernate. Reopened sooner -> nothing happens.
+# Runs under "systemd-inhibit --what=handle-lid-switch", so logind ignores the lid
+# while this is alive. If it dies, logind falls back to 60-lid-hibernate.conf
+# (immediate hibernate), so the lid never ends up doing nothing.
+DELAY=${DELAY:-30}
+LID=$(echo /proc/acpi/button/lid/*/state)
+docked() {
+  busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager Docked | grep -q true
+}
+prev=open since=
+while sleep 1; do
+  grep -q closed "$LID" && cur=closed || cur=open
+  if [ "$cur" = open ]; then
+    [ -n "$since" ] && echo "lid reopened after $((SECONDS - since))s; not hibernating"
+    since=
+  elif [ "$prev" = open ]; then           # only a fresh open->closed arms the timer
+    since=$SECONDS
+    echo "lid closed; hibernating in ${DELAY}s unless reopened"
+  elif [ -n "$since" ] && (( SECONDS - since >= DELAY )); then
+    since=
+    if docked; then echo "docked; not hibernating"; continue; fi
+    echo "lid closed ${DELAY}s; hibernating"
+    systemctl hibernate || echo "hibernate failed"
+  fi
+  prev=$cur
+done

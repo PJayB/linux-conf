@@ -8,8 +8,8 @@ Hostname `phillipa`, `192.168.4.57` on home LAN.
 
 Open threads:
 1. **Charging flaps while running** (§8): unresolved, every Linux-side factor tested is ruled out.
-   See "Not yet tried" and "Cross-check" (cheapest next: confirm no `ucsi_acpi`, then EC register
-   dump during flapping). Windows charging behaviour is unknown (only answerable via a Windows To
+   See "Not yet tried" and "Cross-check". UCSI confirmed absent (2026-12-22). Next: run
+   `ec-capture.sh` while flapping, then `ec-analyze.py` on the result. Windows charging behaviour is unknown (only answerable via a Windows To
 Go stick). First, confirm the last test fully restored state (device was offline when
    this was written; a reboot also resets everything those tests touched):
    ```sh
@@ -21,7 +21,10 @@ Go stick). First, confirm the last test fully restored state (device was offline
 2. **Audio crackle at Steam start** (§6): headroom 2048 + pulse min quantum 1024 applied but
    **not yet verified** after a reboot. Check `pw-top -b -n 2 | grep alsa_output` ERR column
    (was 22 → 5 with headroom 1024).
-3. Optional: steamos-manager sets 35/40/50 W limits on every AC change (§8 note) — consider lower.
+3. **Lid 30 s grace** (§4): installed 2026-12-22 via `boot-polish/install.sh`; close <30 s / >30 s test pending.
+   **Boot polish** (§10): done and verified on video 2026-12-22. Leftover: ~12 s black between
+   the splash and Steam's animation on *cold* boot only (resume is seamless).
+4. Optional: steamos-manager sets 35/40/50 W limits on every AC change (§8 note) — consider lower.
 
 Device-side leftovers in `~` on the handheld: `setup-hibernate.sh`, `tune-hibernate.sh`, `diag.sh`,
 `slim-initramfs.sh`, `test-charging*.sh`, `fnkeys/` (copies of files in this dir; safe to delete).
@@ -132,6 +135,19 @@ Test with the lid open first: `systemctl hibernate`, power on, confirm same sess
 
 Harmless noise: SELinux AVC denials from `systemd-hibernate-clear` on efivars.
 
+**30 s grace before hibernate** (`lid-delay/`): a lid close hibernates only if the lid is still
+closed 30 s later; reopening sooner cancels. `lid-delay-hibernate` polls
+`/proc/acpi/button/lid/*/state` every second (skips when logind says `Docked`) and runs under
+`systemd-inhibit --what=handle-lid-switch`, so logind ignores the lid while it's alive.
+`60-lid-hibernate.conf` stays in place as a fail-safe: if the service dies, lid close goes back to
+hibernating immediately. Only a fresh open→closed arms the timer, so resuming with the lid shut
+doesn't loop. Open question: does the panel stay lit for those 30 s in Gaming Mode?
+
+```sh
+scp -r lid-delay pete@<ip>:~/ && ssh -t pete@<ip> 'sudo ~/lid-delay/install.sh'
+journalctl -u lid-delay-hibernate -f      # "lid closed; hibernating in 30s unless reopened"
+```
+
 ## 5. Faster resume
 
 Resume ≈ firmware 6 s + GRUB ~5 s + kernel 1 s + initrd ~8 s + image load.
@@ -146,7 +162,8 @@ w /sys/module/hibernate/parameters/compressor - - - - lz4
 Image dropped 5.1 GB → 1.7 GB. lz4 is built in (`CONFIG_CRYPTO_LZ4=y`); the image header
 records the algorithm so no karg is needed.
 
-**Hide GRUB menu** (saves 1 s). `ujust configure-grub hide` is broken (its helper runs
+**Hide GRUB menu**: *the `menu_auto_hide` method below has no effect on this install; see §10
+(`custom.cfg`).* `ujust configure-grub hide` is broken (its helper runs
 `mount` without sudo), so do it by hand:
 
 ```sh
@@ -254,7 +271,7 @@ Installed to `/usr/local/bin` (= `/var/usrlocal`, survives OS updates).
 
 Symptom: with the system running, USB-C charging connects for ~1 s, drops for ~5 s, repeats
 (~10–17 dropouts per 2 min). Longer stretches (up to ~70 s) always end as battery charge power
-ramps to **~22 W**. Happens with 45 W, 65 W and 100 W chargers. **Charges fine when powered off
+ramps to **~22 W**. Seen with 45 W and 65 W chargers. *(An earlier note said 100 W too; Pete doubts it, since nobody was watching at the time. Unconfirmed.)* **Charges fine when powered off
 and while sitting in the BIOS setup screen.**
 
 Linux reports promptly (EC `ACAD online` → uevent → UPower in <1 s) but has no view of PD:
@@ -287,7 +304,7 @@ after), report upstream. Workaround: charge while off or hibernated (close the l
    within 0.7 s of the EC flag. Linux is not the slow part; recognition delay of ~15–20 s is pre-OS.
 3. Then dropped after ~3 s; reconnect ~30 s later at 19 W; dropped again at 22 W (21:41:56).
 4. At the time a manual 25 W TDP was set in Steam. Theory "charger overloaded" → disproved:
-   flaps at idle (load ~1.5) with TDP control disabled, on a 100 W charger too.
+   flaps at idle (load ~1.5) with TDP control disabled. *("on a 100 W charger too" was recorded here, but it's unconfirmed; see Stable session.)*
 5. USB/USB4 PCI runtime PM forced `on` (6 controllers) → 6 drops / 2 min, longest-on 30 s,
    longest stretch ended at 22 W.
 6. **Charges fine in BIOS setup screen** (system on, no Linux) and when powered off.
@@ -303,6 +320,16 @@ after), report upstream. Workaround: charge while off or hibernated (close the l
 
 Cycle shape is very regular: **AC=1 for ~1 s, AC=0 for ~5 s**, i.e. looks like a PD hard-reset /
 retry loop rather than random contact loss.
+
+### Stable session (2026-12-22)
+
+Charger: **Anker 100 W USB-C**. Charged steadily with no dropouts from about 10:06 to 10:29 (a resumed
+boot, then cold boots), idle and cool (about 22 W into the battery) **and** during an intensive
+game (CPU Tctl about 84 °C, EC sensors up to 78 °C, about 5 W net into the battery). Baseline EC capture:
+`captures/idle-cool/`. Heat alone doesn't trigger it with this charger. There's no confirmed flap on
+the Anker 100 W (yesterday's "100 W too" wasn't observed directly). Working theory: **the charger is the
+variable** (45/65 W flap, 100 W stable). Next: a confirmed flap with the 45 or 65 W charger + `ec-capture.sh`,
+then the same charger cool vs hot.
 
 ### Not yet tried
 
@@ -327,17 +354,59 @@ answer: a Windows To Go stick (Rufus), which would also enable the EC register d
    power-profiles-daemon and tuned are inactive; stopping powerstation didn't help; flaps at idle.
    Decisive: journal timing at 22:29 — `ac.target` 10.21 → `battery.target` **11.24** → TDP set
    **11.28**. The TDP change follows the drop, so it can't cause it.
-2. *UCSI (`ucsi_acpi`)*: almost certainly not present — no `/sys/class/typec`. **TODO:** confirm
-   `lsmod | grep -i ucsi` (if loaded, try `modprobe.blacklist=ucsi_acpi` for one boot).
+2. *UCSI (`ucsi_acpi`)*: **confirmed absent (2026-12-22)**: module shipped but not loaded, no
+   `PNP0CA0`/`USBC000` ACPI device, no `/sys/class/typec`. The EC does PD on its own; nothing to blacklist.
 3. *EC register diff Windows vs Linux*: not done (needs Windows To Go via Rufus). **Linux-only
-   half-step TODO:** `sudo modprobe ec_sys` (read-only) and dump
-   `/sys/kernel/debug/ec/ec0/io` every ~0.5 s during flapping; diff to find bytes that toggle with
-   the ~6 s cycle (charger state / input current limit).
+   half-step:** `ec-capture.sh` samples EC RAM (via `/dev/mem`, see "Firmware analysis") every 0.25 s
+   for 2 min and traces `_Qxx` events. Then `./ec-analyze.py ec-capture/ec.csv` ranks bytes by how
+   well they track AC, and `./ec-trace-analyze.py ec-capture/ec-trace.log` lists the EC events.
+   ```sh
+   scp ec-capture.sh pete@<ip>:~/ && ssh -t pete@<ip> 'sudo ~/ec-capture.sh'   # charger in, idle
+   scp -r pete@<ip>:~/ec-capture . && ./ec-analyze.py ec-capture/ec.csv && ./ec-trace-analyze.py ec-capture/ec-trace.log
+   ```
 4. *ACPI `_Qxx` trace*: GPE 0x0B counted (~1 per AC change) but handlers not identified.
-   **TODO:** `acpidump` → `iasl -d`, find EC `_Qxx` methods + `ACAD._PSR`; trace with ACPI debug
+   `ec-capture.sh` copies the raw tables to `~/ec-capture/acpi/`. **TODO:** `iasl -d` them, find EC `_Qxx` methods + `ACAD._PSR`; trace with ACPI debug
    (`acpi.debug_layer`/`debug_level` or dynamic debug) during a flap. Bad handler → SSDT override.
 5. *EC firmware RE*: Pete has `EC_AF01_V8_7_0_0_29F.bin` (likely ITE, 8051-family). Read-only
    analysis in Ghidra is fine; **don't reflash** (brick risk, SPI clip needed for recovery).
+
+### Firmware analysis (2026-12-22)
+
+Source: AYANEO's packages in `/tmp/ayaneo` (not kept). ACPI tables were carved out of the LZMA
+volumes of both BIOS images and decompiled with iasl. Copies, `.dat` + `.dsl`, are in
+`~/fw-tables/` on phillipa (`s4-*` = installed BIOS, `ms-*` = MS BIOS).
+
+| Package | BIOS | EC | Date | Sleep |
+|---|---|---|---|---|
+| `AF01-BIOS-KB-20240706` (**installed**) | V2.14 `OnlyS4` | 0.0.33 (+ `EC_AF01_V8_7_0_0_29F.bin`) | 2024-07-06 | hibernate only |
+| `AYANEO_FLIP_KB_MS_20240117` | V2.05 `MS` | 0.0.28 | 2024-01-17 | Modern Standby (s2idle) |
+
+So the "suspend is broken" in §4 is a deliberate S4-only build, not a firmware bug. The MS build
+would bring s2idle back, but it's **older** (V2.05 vs V2.14, EC 0.0.28 vs 0.0.33). Its notes say to
+run `S3_toMS_StartOverride_Del.reg` first (Windows-only, irrelevant on Linux). Zip password `654321`.
+
+DSDT S4 vs MS: nearly identical. MS adds `_S3`, and `ACAD._PSR` differs:
+- S4 (installed): reads the real AC bit (`EC0.ECWR & 1`) and returns it, but forces the value fed to
+  AMD `ALIB` function 1 to "AC", **once**: ALIB is told AC on the first call and never again,
+  whatever the real state.
+- MS: returns the real bit, calls ALIB on every change, but sends `ACST = One` in both branches.
+
+Neither looks like a cause of the EC-level flap by itself, but it shows the power-source plumbing
+is hand-hacked per build.
+
+EC facts from the DSDT:
+- AC change = EC query **`_Q0A`** (also `Notify`s USB4 `NHI0/NHI1` Device Check); `_Q0B` = battery.
+  Handlers: `_Q06 _Q07 _Q0A _Q0B _Q0C _Q0D _Q49 _Q54 _Q79 _QD5 _QD6 _QF9 _QFC`.
+- AML reads EC registers through a **SystemMemory window at `0xFE800400`** (`EC0.ECF2`, 256 B),
+  not EC port I/O. Key offsets: `0x80 ECWR` (bit0 = AC), `0x67 CHGR` (16-bit), `0x8C B1ST`, `0x6A TBAT`.
+- **The EC has a UCSI mailbox** at `0xC0` (`VER1/2`, `CCI0-3`, `CTL0-6`, `STAS`, `MGI0-A`), but neither
+  BIOS declares a UCSI device (`USBC000`) and no AML touches those fields. So PD is EC-internal
+  and Linux can't see it. Possible later experiment: an SSDT override (`CONFIG_ACPI_TABLE_UPGRADE=y`,
+  lockdown `none`) that declares `USBC000` over the mailbox. Speculative: the EC doorbell for
+  UCSI commands is unknown.
+- Bazzite kernel: no `CONFIG_ACPI_EC_DEBUGFS` (so no `ec_sys`), but `DYNAMIC_DEBUG=y` and `/dev/mem`
+  (lockdown none, `IO_STRICT_DEVMEM`). `ec-capture.sh` therefore samples EC RAM through `/dev/mem`
+  and traces `_Qxx` events via dynamic debug on `drivers/acpi/ec.c`.
 
 Watch it live:
 
@@ -345,6 +414,56 @@ Watch it live:
 ssh pete@<ip> 'prev=; while :; do s="AC=$(cat /sys/class/power_supply/ACAD/online) $(cat /sys/class/power_supply/BAT0/status)"; \
   [ "$s" != "$prev" ] && echo "$(date +%T) $s"; prev=$s; sleep 0.5; done'
 ```
+
+## 10. Boot/resume appearance (`boot-polish/`, 2026-12-22)
+
+Panel is native portrait (1080×1920). Firmware logo, GRUB and text draw sideways; Plymouth's spinner is
+the right way up (no `panel_orientation` override needed, even though the kernel quirk table has
+`FLIP DS` but not `FLIP KB`).
+
+Findings (two resume videos + boot journals):
+- **GRUB menu every boot:** Bazzite's `/boot/grub2/grub.cfg` is bootupd's *static* CoreOS-style
+  config: it hard-codes `timeout_style=menu` / `timeout=1` and has no `menu_auto_hide` logic, so the
+  `menu_auto_hide=2` from §5 never did anything. `boot_success` is only greenboot's rollback counter.
+  The supported hook is `/boot/grub2/custom.cfg`, which grub.cfg sources last.
+- **No splash during resume:** Plymouth ignores simpledrm and waits (`DeviceTimeout=15`) for amdgpu,
+  which only started probing *after* the LUKS unlock (6.5 s), the same moment resume runs. So the
+  screen kept GRUB's `Booting ...` text for ~15 s.
+- **Tried `rd.driver.pre=amdgpu`:** amdgpu ready at 6.4 s, spinner from 6.9 s (initrd done 8.7 s vs
+  9.5 s). But the early amdgpu text console replays crit/emerg kernel messages under `quiet`
+  (`amdgpu: Overdrive is enabled…` from Bazzite's `ppfeaturemask`, `No irq handler for 7.55`).
+  Dropped.
+- **Black gap before Steam:** `plymouth-quit` runs when SDDM starts (17.7 s); gamescope starts
+  0.7 s later and Steam's first frame comes seconds after that.
+- Spinner orientation on amdgpu was correct.
+
+`boot-polish/install.sh` (idempotent; undo lines in its header):
+1. `/boot/grub2/custom.cfg`: if the stock `menu`/`1` values are still in force, switches them to
+   `hidden`/`0`. Esc at power-on still gets the menu; `menu_show_once_timeout` still works.
+2. Karg `plymouth.use-simpledrm` (and removes `rd.driver.pre=amdgpu`): splash on the firmware
+   framebuffer from ~1.4 s. Spinner orientation correct on simpledrm too.
+3. `plymouth-quit.service.d/50-retain-splash.conf`: `plymouth quit --retain-splash`.
+4. Installs `lid-delay/` if not already enabled.
+
+Result (videos, 2026-12-22):
+- **Resume:** firmware logo → spinner (about 10 s, covering the TPM unlock and image load) → Steam. No
+  GRUB, no text, no black.
+- **Cold boot:** firmware logo → spinner (about 16 s) → **about 12 s black** → Bazzite animation → Steam.
+  The black is after `plymouth-quit` (SDDM start), while gamescope/Steam start; `--retain-splash`
+  doesn't cover it, probably because gamescope's modeset blanks the screen. Not yet investigated.
+
+```sh
+scp -r boot-polish lid-delay pete@<ip>:~/ && ssh -t pete@<ip> 'sudo ~/boot-polish/install.sh'
+```
+
+## 9. Steam lists "FORESEE XP2000I512G" as a drive to format
+
+That's the internal NVMe, i.e. the system disk (`nvme0n1`: ESP, /boot, LUKS → btrfs root). Steam
+sees LUKS rather than a filesystem, so it shows the disk as blank and formattable. Not a phantom,
+and there's nothing to reclaim: the Steam library already lives on it (2026-12-22: 295 GB used,
+179 GB free). On 2026-12-21 23:11 Steam actually ran
+`steamos-format-device --device /dev/nvme0n1 --force`, and the helper refused
+("Unknown or unsupported device"). **Never press Format on it.**
 
 ## Handy checks
 
