@@ -11,6 +11,7 @@ set -euo pipefail
 
 die() { echo "$*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || die "Must be root."
+( . /etc/os-release; [[ " $ID ${ID_LIKE:-} " == *" arch "* ]] ) || die "This script is for Arch-based distros only."
 
 #
 # Firewall
