@@ -48,6 +48,9 @@ PKGS=(
   # Fonts: Iosevka (alacritty), its Nerd variant, and icon glyphs for the bar
   ttc-iosevka ttf-iosevka-nerd ttf-nerd-fonts-symbols
 
+  # Auto-mounting of removable drives (started from niri/common.kdl)
+  udisks2 udiskie
+
   # Laptop hardware keys
   brightnessctl wireplumber
 
