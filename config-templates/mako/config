@@ -1,0 +1,35 @@
+# mako notifications, coloured to match waybar/style.css. See mako(5).
+# Apply changes with: makoctl reload
+
+font=Iosevka Nerd Font 11
+background-color=#1d2021
+text-color=#d4d4d4
+border-color=#7fc8ff
+border-size=1
+border-radius=8
+padding=10
+width=360
+
+anchor=top-right
+# Extra gap between the whole stack and the screen edges (default 0)
+outer-margin=10
+max-visible=5
+# milliseconds; 0 means never expire
+default-timeout=6000
+
+# Sections must come after the global options
+[urgency=low]
+border-color=#2a2e30
+default-timeout=3000
+
+[urgency=critical]
+border-color=#e06c75
+default-timeout=0
+
+# Do-not-disturb: hide everything except critical.
+# Toggle with: makoctl mode -t do-not-disturb
+[mode=do-not-disturb]
+invisible=1
+
+[mode=do-not-disturb urgency=critical]
+invisible=0
